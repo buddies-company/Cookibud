@@ -142,13 +142,13 @@ export default function Recipe() {
               <input
                 id="recipe-card-color"
                 type="color"
-                value={cardColors.backgroundColor}
+                value={recipe.card_color || "#ffffff"}
                 onChange={event => setRecipe(prev => ({ ...prev, card_color: event.target.value }))}
                 className="mt-1 block h-10 w-16 cursor-pointer rounded border border-border bg-transparent p-1"
               />
             </label>
             <div
-              className="mt-3 rounded-xl border border-border p-4"
+              className="mt-3 rounded-xl border border-border bg-surface-panel p-4 text-text-primary dark:bg-surface-panel-dark dark:text-text-primary-dark"
               style={{ backgroundColor: cardColors.backgroundColor, color: cardColors.color }}
               aria-label="Recipe card color preview"
             >

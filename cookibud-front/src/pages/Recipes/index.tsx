@@ -340,7 +340,7 @@ export default function Recipes() {
             return (
               <Card
                 key={`${recipe.id}-${index}`} // Using index for safety during rapid scrolls
-                className="group cursor-pointer overflow-hidden flex flex-col h-full hover:shadow-xl transition-all border-border/50"
+                className="group cursor-pointer overflow-hidden flex flex-col h-full border-border/50 bg-surface-panel text-text-primary transition-all hover:shadow-xl dark:bg-surface-panel-dark dark:text-text-primary-dark" 
                 style={cardColors}
                 onClick={() => navigate(`/recipes/${recipe.id}${recipePlanningContext.size ? `?${recipePlanningContext.toString()}` : ''}`)}
               >
