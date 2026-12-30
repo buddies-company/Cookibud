@@ -7,6 +7,7 @@ import { useAuth } from "../../routing/useAuth";
 import PlanDraftTray from "../Meals/PlanDraftTray";
 import { isMealType, useMealPlanDrafts } from "../Meals/planning";
 import { getRecipeCardColors } from "../../utils/recipeCardColor";
+import { BottomDrawer } from "../../components/BottomDrawer";
 
 export default function Recipes() {
   const navigate = useNavigate();
@@ -23,6 +24,8 @@ export default function Recipes() {
 
   const [query, setQuery] = useState<string>('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [tagSearch, setTagSearch] = useState('');
+  const [tagPickerOpen, setTagPickerOpen] = useState(false);
   const [page, setPage] = useState<number>(1);
   const pageSize = 12;
   const [total, setTotal] = useState<number>(0);
@@ -58,6 +61,7 @@ export default function Recipes() {
   if (isMealType(selectedMealType)) recipePlanningContext.set('mealType', selectedMealType);
 
   const observer = useRef<IntersectionObserver | null>(null);
+  const tagPickerRef = useRef<HTMLDivElement | null>(null);
   const lastElementRef = useCallback((node: HTMLDivElement) => {
     if (loading) return;
     if (observer.current) observer.current.disconnect();
@@ -68,6 +72,15 @@ export default function Recipes() {
     });
     if (node) observer.current.observe(node);
   }, [loading, recipes.length, total]);
+
+  useEffect(() => {
+    if (!tagPickerOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTagPickerOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [tagPickerOpen]);
 
   // Fetch Tags once
   useEffect(() => {
@@ -116,6 +129,52 @@ export default function Recipes() {
     setPage(1);
     setRecipes([]);
   };
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags(prev => prev.includes(tag) ? prev.filter(value => value !== tag) : [...prev, tag]);
+    handleFilterChange();
+  };
+
+  const clearTags = () => {
+    setSelectedTags([]);
+    handleFilterChange();
+  };
+
+  const filteredTags = availableTags.filter(tag => tag.toLowerCase().includes(tagSearch.trim().toLowerCase()));
+  const tagPickerContent = (
+    <>
+      <Input
+        placeholder="Filter tags..."
+        value={tagSearch}
+        onChange={event => setTagSearch(event.target.value)}
+      />
+      {filteredTags.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {filteredTags.map(tag => {
+            const isActive = selectedTags.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => toggleTag(tag)}
+                className={`min-h-10 rounded-full border px-3 py-2 text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'border-primary bg-primary text-text-on-primary'
+                    : 'border-border bg-surface-panel text-gray-900 hover:border-primary/60 dark:border-border-dark dark:bg-surface-panel-dark dark:text-gray-100'
+                }`}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="text-sm text-text-secondary">No matching tags.</p>
+      )}
+      <p className="text-xs text-text-secondary">Recipes must match all selected tags.</p>
+    </>
+  );
 
   return (
     <div className={`flex flex-col min-h-screen ${drafts.length ? 'pb-[70dvh]' : ''}`}>
@@ -174,7 +233,7 @@ export default function Recipes() {
       {/* FILTER BAR - STICKY SEARCH */}
       <div className="sticky top-0 z-20 bg-background/80 backdrop-blur-md pt-4 pb-2 border-b border-border dark:border-border-dark">
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col md:flex-row gap-4 items-center">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <div className="flex-1 w-full">
               <Input
                 placeholder="Search recipes..."
@@ -182,45 +241,93 @@ export default function Recipes() {
                 onChange={(e) => { setQuery(e.target.value); handleFilterChange(); }}
               />
             </div>
-            <div className="w-full md:w-64">
-              <Select
-                placeholder="Sort by"
-                value={sortValue.value}
-                options={sortOptions}
-                onChange={(v) => {
-                  setSortValue(sortOptions.find(o => o.value === v) || sortOptions[0]);
-                  handleFilterChange();
-                }}
-              />
+            <div className="flex w-full gap-3 md:w-auto">
+              <div className="relative flex-1 md:flex-none" ref={tagPickerRef}>
+                <Button
+                  type="button"
+                  variant="border"
+                  aria-expanded={tagPickerOpen}
+                  onClick={() => setTagPickerOpen(open => !open)}
+                  className="w-full whitespace-nowrap md:w-auto"
+                >
+                  Tags{selectedTags.length ? ` (${selectedTags.length})` : ''} <span aria-hidden="true">▾</span>
+                </Button>
+                {tagPickerOpen && (
+                  <div
+                    id="recipe-tag-picker"
+                    className="absolute left-0 top-full z-30 mt-2 hidden w-[min(24rem,calc(100vw-2rem))] space-y-3 rounded-2xl border border-border bg-surface-panel p-4 shadow-xl dark:border-border-dark dark:bg-surface-panel-dark md:block"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <h2 className="font-bold">Filter by tags</h2>
+                      <Button type="button" size="small" variant="ghost" onClick={() => setTagPickerOpen(false)}>
+                        Done
+                      </Button>
+                    </div>
+                    {tagPickerContent}
+                    <div className="flex justify-end border-t border-border pt-3 dark:border-border-dark">
+                      <Button type="button" size="small" variant="ghost" onClick={clearTags} disabled={!selectedTags.length}>
+                        Clear
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="w-full md:w-64">
+                <Select
+                  placeholder="Sort by"
+                  value={sortValue.value}
+                  options={sortOptions}
+                  onChange={(v) => {
+                    setSortValue(sortOptions.find(o => o.value === v) || sortOptions[0]);
+                    handleFilterChange();
+                  }}
+                />
+              </div>
             </div>
           </div>
 
-          {/* SCROLLABLE TAG BAR - Design fix for many tags */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-2 no-scrollbar">
-            <span className="text-xs font-bold text-text-secondary uppercase whitespace-nowrap">Tags:</span>
-            {availableTags.map(t => {
-              const isActive = selectedTags.includes(t);
-              return (
+          {selectedTags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedTags.map(tag => (
                 <button
-                  key={t}
-                  onClick={() => {
-                    setSelectedTags(prev => isActive ? prev.filter(x => x !== t) : [...prev, t]);
-                    handleFilterChange();
-                  }}
-                  className={`
-                    px-4 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap border
-                    ${isActive
-                      ? 'bg-primary border-primary text-text-on-primary'
-                      : 'bg-surface-panel dark:bg-surface-panel-dark border-border text-text-secondary hover:border-primary/50'}
-                  `}
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  aria-label={`Remove ${tag} tag filter`}
+                  className="inline-flex min-h-9 items-center gap-2 rounded-full border border-primary bg-primary px-3 py-1.5 text-sm font-semibold text-text-on-primary"
                 >
-                  {t}
+                  {tag}<span aria-hidden="true">×</span>
                 </button>
-              );
-            })}
-          </div>
+              ))}
+              {selectedTags.length >= 2 && (
+                <Button type="button" size="small" variant="ghost" onClick={clearTags}>
+                  Clear all
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </div>
+      {tagPickerOpen && (
+        <BottomDrawer
+          title="Filter by tags"
+          subtitle="Recipes must match all selected tags."
+          collapsible={false}
+          className="space-y-3 md:hidden"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={clearTags} disabled={!selectedTags.length}>
+                Clear
+              </Button>
+              <Button type="button" onClick={() => setTagPickerOpen(false)}>
+                Done
+              </Button>
+            </div>
+          }
+        >
+          {tagPickerContent}
+        </BottomDrawer>
+      )}
 
       {/* RESULTS LIST */}
       <div className="mt-8">
