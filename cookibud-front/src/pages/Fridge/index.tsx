@@ -23,6 +23,8 @@ export default function FridgePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<FridgeItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [sheetUrl, setSheetUrl] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [formData, setFormData] = useState<FridgeItem>({
     name: "",
@@ -115,6 +117,25 @@ export default function FridgePage() {
     }
   };
 
+  const handleExportToSheets = async () => {
+    setIsExporting(true);
+    try {
+      const res = await callApi<{ spreadsheet_url: string }>(
+        "/fridge/export-to-sheets",
+        "POST"
+      );
+      setSheetUrl(res.data?.spreadsheet_url || null);
+      if (res.data?.spreadsheet_url) {
+        window.alert(`Export complete! Open sheet: ${res.data.spreadsheet_url}`);
+      }
+    } catch (err) {
+      console.error("Failed to export to Google Sheets", err);
+      window.alert("Unable to export to Google Sheets. Check console for details.");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const formatDate = (dateString?: string) => {
     if (!dateString) return "No date set";
     return new Date(dateString).toLocaleDateString("en-US", {
@@ -144,9 +165,20 @@ export default function FridgePage() {
         />
         
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <Button onClick={() => openModal()} color_name="primary" className="font-bold shadow-lg shadow-primary/20">
-            + Add Ingredient
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Button onClick={() => openModal()} color_name="primary" className="font-bold shadow-lg shadow-primary/20">
+              + Add Ingredient
+            </Button>
+            <Button
+              onClick={handleExportToSheets}
+              variant="border"
+              color_name="secondary"
+              disabled={isExporting}
+            >
+              {isExporting ? "Exporting..." : "Export to Sheets"}
+            </Button>
+          </div>
+
           {!searchQuery && (
             <div className="flex bg-surface-panel dark:bg-surface-panel-dark p-1 rounded-xl border border-border dark:border-border-dark">
               <button 
@@ -164,6 +196,11 @@ export default function FridgePage() {
             </div>
           )}
         </div>
+        {sheetUrl && (
+          <div className="rounded-xl border border-border bg-surface-panel p-4 text-sm text-text-primary dark:border-border-dark dark:bg-surface-panel-dark">
+            Export ready: <a href={sheetUrl} target="_blank" rel="noreferrer" className="text-primary underline">Open Google Sheet</a>
+          </div>
+        )}
       </div>
 
       <div className="space-y-4">

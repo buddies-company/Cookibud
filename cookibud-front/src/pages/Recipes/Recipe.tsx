@@ -4,20 +4,19 @@ import ReactMarkdown from 'react-markdown';
 import { useAuth } from "../../routing/useAuth";
 import { callApi, getApiUrl } from "../../services/api";
 import { formatQtyUnit } from "../../utils/quantities";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { IRecipe, IIngredient, IReview } from "./types";
-import type { Meal } from "../../utils/constants/types";
 
 export default function Recipe() {
   const [recipe, setRecipe] = useState<IRecipe>({});
   const [ingredientNames, setIngredientNames] = useState<string[]>([]);
-  const [planning, setPlanning] = useState(false);
   const [allTags, setAllTags] = useState<string[]>([]);
   const { user } = useAuth();
   const [isUploading, setIsUploading] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const { recipeId } = useParams();
+  const [searchParams] = useSearchParams();
   const [isEditing, setIsEditing] = useState<boolean>(() => (recipeId === 'new'));
   const { t } = useTranslation("translation", { keyPrefix: "pages.recipe" });
   const navigate = useNavigate();
@@ -227,11 +226,25 @@ export default function Recipe() {
           <Card className="p-4">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-xl font-bold">Community Reviews</h3>
-              {user && <Button onClick={() => setPlanning(true)} size="small">Plan this recipe</Button>}
+              {user && (
+                <Button
+                  onClick={() => {
+                    const planningContext = new URLSearchParams();
+                    planningContext.set('recipeId', recipeId!);
+                    const planDate = searchParams.get('planDate');
+                    const mealType = searchParams.get('mealType');
+                    if (planDate) planningContext.set('planDate', planDate);
+                    if (mealType) planningContext.set('mealType', mealType);
+                    navigate(`/meals?${planningContext.toString()}`);
+                  }}
+                  size="small"
+                >
+                  Plan this recipe
+                </Button>
+              )}
             </div>
             {/* ... Review logic ... */}
             <ReviewForm recipeId={recipeId!} onAdded={(rev) => setRecipe((prev) => ({ ...prev, reviews: [...(prev.reviews || []), rev] }))} />
-            <PlanModal open={planning} onClose={() => setPlanning(false)} recipeId={recipeId!} recipeTitle={recipe.title || ''} onPlanned={() => { setPlanning(false); }} />
           </Card>
         </div>
       )}
@@ -409,44 +422,5 @@ const ReviewForm = ({ recipeId, onAdded }: { recipeId: string, onAdded: (rev: IR
         <Button onClick={submit} disabled={loading} className="px-3 py-1">Submit review</Button>
       </div>
     </div>
-  )
-}
-
-const PlanModal = ({ open, onClose, recipeId, recipeTitle, onPlanned }: { open: boolean, onClose: () => void, recipeId: string, recipeTitle: string, onPlanned: (meal: Meal) => void }) => {
-  const [date, setDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [servings, setServings] = useState<number>(1);
-  const [loading, setLoading] = useState(false);
-
-  const submit = async () => {
-    setLoading(true);
-    try {
-      const entry = { recipe_id: recipeId, title: recipeTitle, servings };
-      const res = await callApi<Meal>(`/meals/plan`, 'POST', undefined, { date, entry });
-      onPlanned(res.data);
-    } catch (err) {
-      console.error('Failed to plan recipe', err);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <Modal open={open} onClose={onClose}>
-      <div>
-        <h3 className="text-lg font-medium">Plan {recipeTitle}</h3>
-        <div className="mt-2">
-          <label className="block text-sm">Date</label>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 rounded border px-2 py-1" />
-        </div>
-        <div className="mt-2">
-          <label className="block text-sm">Servings</label>
-          <input type="number" value={servings} min={1} onChange={(e) => setServings(Number(e.target.value))} className="mt-1 rounded border px-2 py-1" />
-        </div>
-        <div className="mt-4 flex gap-2">
-          <Button onClick={submit} disabled={loading}>Plan</Button>
-          <Button onClick={onClose} className="bg-gray-200">Cancel</Button>
-        </div>
-      </div>
-    </Modal>
   )
 }

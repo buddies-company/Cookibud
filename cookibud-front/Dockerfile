@@ -5,7 +5,7 @@ WORKDIR /app
 # Copy only package files first so the install layer is cached if lockfile didn't change
 COPY cookibud-front/package*.json ./
 COPY cookibud-front/.npmrc ./
-RUN npm i
+RUN npm ci
 
 COPY cookibud-front/ ./
 RUN npm run build

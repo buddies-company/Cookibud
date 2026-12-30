@@ -1,35 +1,85 @@
-import React, { useEffect, useState, useMemo } from "react";
-import { Heading, Button, Modal, Calendar, Input } from "@soilhat/react-components";
-import SearchRecipe from './SearchRecipe';
+import { useEffect, useState, useMemo, useRef } from "react";
+import { Heading, Button, Calendar } from "@soilhat/react-components";
 import { callApi } from "../../services/api";
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { Meal, MealRecipe, MealType } from '../../utils/constants/types';
-
-const MEAL_TYPES: MealType[] = ['breakfast', 'lunch', 'dinner', 'snack'];
+import type { IRecipe } from '../Recipes/types';
+import { useAuth } from '../../routing/useAuth';
+import PlanDraftTray from './PlanDraftTray';
+import { isMealType, useMealPlanDrafts } from './planning';
 
 function pad(n: number) { return n < 10 ? `0${n}` : `${n}` }
 function toISODate(d: Date) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
 
 export default function MealsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const recipeId = searchParams.get('recipeId');
+  const planDate = searchParams.get('planDate');
+  const planMealType = searchParams.get('mealType') ?? '';
+  const { user } = useAuth();
+  const { drafts, addDraft, removeDraft } = useMealPlanDrafts(user?.id);
   const today = new Date();
 
-  const [year, setYear] = useState(today.getFullYear());
-  const [month, setMonth] = useState(today.getMonth());
+  const [year, setYear] = useState(() => planDate ? Number(planDate.slice(0, 4)) : today.getFullYear());
+  const [month, setMonth] = useState(() => planDate ? Number(planDate.slice(5, 7)) - 1 : today.getMonth());
   const [meals, setMeals] = useState<Meal[]>([]);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [selectedRecipeId, setSelectedRecipeId] = useState<string | undefined>(undefined);
-  const [selectedRecipeTitle, setSelectedRecipeTitle] = useState<string | undefined>(undefined);
-  const [selectedServings, setSelectedServings] = useState<number>(1);
-  const [selectedMealType, setSelectedMealType] = useState<MealType | "">('');
-  const [plannedRecipes, setPlannedRecipes] = useState<MealRecipe[]>([]);
-  const [editingMealId, setEditingMealId] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(planDate);
+  const [recipeToPlan, setRecipeToPlan] = useState<MealRecipe | null>(null);
+  const [selectedMealType, setSelectedMealType] = useState<MealType | ''>(
+    isMealType(planMealType) ? planMealType : ''
+  );
+  const [servings, setServings] = useState(1);
+  const [addedToDraft, setAddedToDraft] = useState(false);
+  const [recipeLoading, setRecipeLoading] = useState(false);
+  const [recipeError, setRecipeError] = useState<string | null>(null);
+  const planningPanelRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     loadMeals();
   }, []);
+
+  useEffect(() => {
+    if (planDate && /^\d{4}-\d{2}-\d{2}$/.test(planDate)) {
+      setSelectedDate(planDate);
+      setYear(Number(planDate.slice(0, 4)));
+      setMonth(Number(planDate.slice(5, 7)) - 1);
+    }
+    setSelectedMealType(isMealType(planMealType) ? planMealType : '');
+  }, [planDate, planMealType]);
+
+  useEffect(() => {
+    setAddedToDraft(false);
+    if (!recipeId) {
+      setRecipeToPlan(null);
+      setRecipeError(null);
+      return;
+    }
+
+    let active = true;
+    setRecipeLoading(true);
+    setRecipeError(null);
+    callApi<IRecipe>(`/recipes/${recipeId}`)
+      .then(res => {
+        if (active) {
+          setRecipeToPlan({
+            recipe_id: recipeId,
+            title: res.data.title || 'Untitled recipe',
+            servings: 1
+          });
+        }
+      })
+      .catch(err => {
+        console.error('Failed to load recipe for planning', err);
+        if (active) setRecipeError('Could not load this recipe. Open it again from the recipe page and retry.');
+      })
+      .finally(() => {
+        if (active) setRecipeLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [recipeId]);
 
   const loadMeals = async () => {
     try {
@@ -121,62 +171,89 @@ export default function MealsPage() {
   }, [meals]);
 
   const openPlanModal = (d: Date) => {
-    const iso = toISODate(d);
-    setSelectedDate(iso);
-
-    const existingMeal = meals.find(m => m.date === iso);
-    if (existingMeal) {
-      setEditingMealId(existingMeal.id ?? null);
-      setPlannedRecipes(existingMeal.items || []);
-    } else {
-      setEditingMealId(null);
-      setPlannedRecipes([]);
+    const date = toISODate(d);
+    if (recipeId) {
+      setSelectedDate(date);
+      setAddedToDraft(false);
+      setRecipeError(null);
+      planningPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
     }
-    setModalOpen(true);
-  };
-
-  const addPlannedRecipe = () => {
-    if (!selectedRecipeId && !selectedRecipeTitle?.trim()) return;
-
-    const entry: MealRecipe = {
-      recipe_id: selectedRecipeId,
-      title: selectedRecipeTitle,
-      servings: selectedServings,
-      meal_type: selectedMealType as MealType
-    };
-    setPlannedRecipes(prev => [...prev, entry]);
-
-    setSelectedRecipeId(undefined);
-    setSelectedRecipeTitle(undefined);
-    setSelectedServings(1);
-    setSelectedMealType('');
-  };
-
-  const saveMeal = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    if (!selectedDate || plannedRecipes.length === 0) return;
-
-    try {
-      const payload = { date: selectedDate, items: plannedRecipes };
-      if (editingMealId) {
-        await callApi(`/meals/${editingMealId}`, "PUT", undefined, payload);
-      } else {
-        await callApi("/meals", "POST", undefined, payload);
-      }
-      await loadMeals();
-      setModalOpen(false);
-    } catch (err) {
-      console.error("Save failed", err);
-    }
+    navigate(`/recipes?planDate=${encodeURIComponent(date)}`);
   };
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${drafts.length ? 'pb-[70dvh]' : ''}`}>
       <Heading title="Meals Calendar">
         <Button onClick={() => navigate("/groceries")} color_name="primary">
           Grocery List
         </Button>
       </Heading>
+
+      {recipeId && (
+        <section ref={planningPanelRef} className="scroll-mt-4 rounded-2xl border border-primary/30 bg-primary/5 p-4" aria-label="Choose a date for recipe">
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wide text-primary">Choose a date</p>
+              <h2 className="mt-1 truncate text-lg font-bold">
+                {recipeLoading ? 'Loading recipe…' : recipeToPlan?.title ?? 'Recipe planning'}
+              </h2>
+              <p className="text-sm text-text-secondary">
+                {selectedDate
+                  ? `Selected: ${selectedDate}`
+                  : 'Select “Plan” on a calendar day to choose when to make this recipe.'}
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-3 md:w-auto">
+              <label className="text-xs font-semibold">
+                Meal type
+                <select
+                  value={selectedMealType}
+                  onChange={event => setSelectedMealType(event.target.value as MealType | '')}
+                  className="mt-1 block h-[42px] w-full rounded-xl border border-border bg-white px-3 text-sm dark:border-border-dark dark:bg-gray-900"
+                >
+                  <option value="">Choose a slot</option>
+                  {['breakfast', 'lunch', 'dinner', 'snack'].map(type => (
+                    <option key={type} value={type}>{type}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold">
+                Servings
+                <input
+                  type="number"
+                  min={1}
+                  value={servings}
+                  onChange={event => setServings(Number(event.target.value))}
+                  className="mt-1 block h-[42px] w-full rounded-xl border border-border bg-white px-3 text-sm dark:border-border-dark dark:bg-gray-900"
+                />
+              </label>
+            </div>
+            <Button
+              type="button"
+              color_name="primary"
+              disabled={!recipeToPlan || !selectedDate || !isMealType(selectedMealType) || servings < 1 || recipeLoading || addedToDraft}
+              onClick={() => {
+                if (!recipeToPlan || !selectedDate || !isMealType(selectedMealType) || servings < 1) return;
+                addDraft(selectedDate, { ...recipeToPlan, servings, meal_type: selectedMealType });
+                setAddedToDraft(true);
+              }}
+            >
+              {addedToDraft ? 'Added to draft' : 'Add to draft'}
+            </Button>
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Button
+              type="button"
+              variant="border"
+              onClick={() => navigate(`/recipes?planDate=${encodeURIComponent(selectedDate ?? toISODate(today))}${isMealType(selectedMealType) ? `&mealType=${selectedMealType}` : ''}`)}
+            >
+              Find another recipe
+            </Button>
+          </div>
+          {recipeError && <p role="alert" className="mt-3 text-sm text-danger">{recipeError}</p>}
+        </section>
+      )}
 
       <Calendar
         year={year}
@@ -193,63 +270,12 @@ export default function MealsPage() {
         actionLabel="Plan"
       />
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)}>
-        <div className="p-2">
-          <Heading title="Plan Meals" meta={[{ key: "Date", value: selectedDate ?? '' }]} />
-
-          <div className="mt-6 space-y-6">
-            <div className="bg-surface-panel dark:bg-surface-panel-dark p-4 rounded-2xl border border-border dark:border-border-dark">
-              <SearchRecipe onSelect={(id, title) => { setSelectedRecipeId(id); setSelectedRecipeTitle(title); }} />
-
-              <div className="grid grid-cols-2 gap-3 mt-4">
-                <div className="flex flex-col gap-1">
-                  <label className="text-[10px] font-bold uppercase ml-1">Meal Type</label>
-                  <select
-                    value={selectedMealType}
-                    onChange={(e) => setSelectedMealType(e.target.value as MealType)}
-                    className="w-full rounded-xl border-border dark:border-border-dark bg-white dark:bg-gray-900 text-sm p-2.5 h-[42px]"
-                  >
-                    <option value="">Select type...</option>
-                    {MEAL_TYPES.map((type) => (
-                      <option key={type} value={type}>{type.toUpperCase()}</option>
-                    ))}
-                  </select>
-                </div>
-                <Input
-                  label="Servings"
-                  type="number"
-                  value={selectedServings}
-                  onChange={(e) => setSelectedServings(Number(e.target.value))}
-                />
-              </div>
-              <Button onClick={addPlannedRecipe} className="w-full mt-4" color_name="primary">
-                Add to List
-              </Button>
-            </div>
-
-            <div className="space-y-2">
-              {plannedRecipes.map((p, idx) => (
-                <div key={idx} className="flex items-center justify-between bg-surface-base dark:bg-surface-base-dark p-3 rounded-xl border border-border dark:border-border-dark">
-                  <div className="text-sm">
-                    <span className="font-black text-primary mr-2">
-                      {p.meal_type?.toUpperCase() || "MEAL"}
-                    </span>
-                    <span className="font-bold">{p.title}</span>
-                  </div>
-                  <Button onClick={() => setPlannedRecipes(prev => prev.filter((_, i) => i !== idx))} variant="ghost" color_name="danger" size="small">
-                    Remove
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <Modal.Footer>
-            <Button onClick={saveMeal}>Save Changes</Button>
-            <Button onClick={() => setModalOpen(false)} variant="ghost">Cancel</Button>
-          </Modal.Footer>
-        </div>
-      </Modal>
+      <PlanDraftTray
+        drafts={drafts}
+        userId={user?.id}
+        onRemove={removeDraft}
+        onSaved={() => { void loadMeals(); }}
+      />
     </div>
   );
 }

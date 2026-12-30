@@ -1,30 +1,16 @@
-name: Organization-Wide Deploy
+name: Deploy
+
 on:
   push:
     branches: [ main ]
 
 jobs:
-  deploy:
-    runs-on: [self-hosted, nixos-server] 
-    steps:
-      - name: Cleanup workspace
-        run: |
-          sudo rm -rf ${{ github.workspace }}/* || true
-          sudo rm -rf ${{ github.workspace }}/.* || true
-
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Deploy
-        run: |          
-          echo "${{ secrets.FRONT_ENV_FILE }}" > cookibud-front/.env
-          echo "${{ secrets.API_ENV_FILE }}" > cookibud-api/.env
-
-          mkdir -p cookibud-api/static/uploads
-
-          # Create .npmrc file for private GitHub packages
-          # We use printf to avoid trailing newline issues with tokens
-          printf "@soilhat:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=%s\n" "${{ secrets.GITHUB_TOKEN }}" > cookibud-front/.npmrc
-
-          docker-compose up -d --build
-          docker image prune -f
+  call-deploy:
+    uses: buddies-company/actions/.github/workflows/deploy.yml@main
+    with:
+      front_path: "cookibud-front"
+      api_path: "cookibud-api"
+    secrets:
+      FRONT_ENV_FILE: ${{ secrets.FRONT_ENV_FILE }}
+      API_ENV_FILE: ${{ secrets.API_ENV_FILE }}
+      GH_PACKAGE_TOKEN: ${{ secrets.GITHUB_TOKEN }}

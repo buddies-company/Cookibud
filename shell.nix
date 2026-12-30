@@ -8,7 +8,7 @@ pkgs.mkShell {
     pkgs.python311Packages.pip
 
     # React/Node environment
-    pkgs.nodejs_20
+    pkgs.nodejs_24 
     pkgs.nodePackages.npm
   ];
 

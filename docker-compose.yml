@@ -19,6 +19,8 @@ services:
     environment:
       - MONGO_URI=mongodb://mongo:27017/cookibud
       - ADAPTER=mongodb
+    secrets:
+      - google_service_account_json
     volumes:
       - uploads_data:/app/static/uploads
 
@@ -37,3 +39,7 @@ volumes:
     name: cookibud-mongo-data
   uploads_data:
     name: cookibud-uploads-data
+
+secrets:
+  google_service_account_json:
+    file: cookibud-api/.secrets/google_service_account_json

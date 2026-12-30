@@ -8,7 +8,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from passlib.context import CryptContext
 
+from adapters.ports.google_sheets_service import GoogleSheetsService
 from drivers.config import settings
+from drivers.services.google_sheets import GoogleSheetsServiceAdapter
 from entities.user import TokenData
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
@@ -53,9 +55,11 @@ def get_adapter_repository(
             "class": "FridgeRepository",
         },
     }
+    module_name = table_mapping.get(name, {}).get("module")
+    class_name = table_mapping.get(name, {}).get("class")
+    if class_name is None or module_name is None:
+        raise NameError(f"Repository for '{name}' not found in mapping.")
     try:
-        module_name = table_mapping.get(name).get("module")
-        class_name = table_mapping.get(name).get("class")
         module = importlib.import_module(f"adapters.{adapter}.{module_name}")
         class_element = getattr(module, class_name)
         if adapter == "mongodb":
@@ -65,3 +69,8 @@ def get_adapter_repository(
         raise NameError(
             f"Repository for '{name}' not found. Searched 'adapters.{adapter}.{module_name}'"
         ) from exc
+
+
+def get_google_sheets_service() -> GoogleSheetsService:
+    """Provide the Google Sheets service implementation."""
+    return GoogleSheetsServiceAdapter()

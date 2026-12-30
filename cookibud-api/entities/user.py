@@ -1,5 +1,7 @@
 """User entity definitions"""
 
+from typing import Optional
+
 from pydantic import BaseModel
 
 
@@ -24,5 +26,5 @@ class User(BaseModel):
     username: str
     password: str
 
-    def __init__(self, username: str, password: str, id: str = None) -> None:
+    def __init__(self, username: str, password: str, id: Optional[str] = None) -> None:
         super().__init__(username=username, password=password, id=id)
