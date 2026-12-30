@@ -31,7 +31,7 @@ class ReadRecipesUseCase:
         """Get recipes with optional search, tag, or ingredient filters.
 
         - search: performs case-insensitive substring match against title, description or ingredient name
-        - tags: list of tags to match (any match)
+        - tags: list of tags that must all match
         - ingredient: match against ingredient name only
         """
         query: dict = {}
@@ -42,7 +42,7 @@ class ReadRecipesUseCase:
                 {"ingredients.name": {"$regex": search, "$options": "i"}},
             ]
         if tags:
-            query["tags"] = {"$in": tags}
+            query["tags"] = {"$all": tags}
         if ingredient:
             query["ingredients.name"] = {"$regex": ingredient, "$options": "i"}
 

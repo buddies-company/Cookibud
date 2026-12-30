@@ -58,8 +58,8 @@ class TestReadRecipes(unittest.TestCase):
         )
         self.assertEqual(recipes, expected_recipes)
 
-    def test_read_recipes_with_tags(self):
-        """Test reading recipes filtered by tags"""
+    def test_read_recipes_with_all_tags(self):
+        """Test reading recipes that match all selected tags"""
         tags = ["breakfast", "quick"]
         expected_recipes = [
             Recipe(title="Pancakes", ingredients=[], description="Good", tags=tags)
@@ -68,7 +68,7 @@ class TestReadRecipes(unittest.TestCase):
 
         res = self.use_case(search=None, tags=tags)
 
-        self.recipe_repository.read.assert_called_once_with(tags={"$in": tags})
+        self.recipe_repository.read.assert_called_once_with(tags={"$all": tags})
         self.assertEqual(res, expected_recipes)
 
     def test_read_recipes_by_ingredient(self):
