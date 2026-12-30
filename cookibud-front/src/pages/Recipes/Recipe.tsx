@@ -7,6 +7,7 @@ import { formatQtyUnit } from "../../utils/quantities";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { IRecipe, IIngredient, IReview } from "./types";
+import { getRecipeCardColors } from "../../utils/recipeCardColor";
 
 export default function Recipe() {
   const [recipe, setRecipe] = useState<IRecipe>({});
@@ -20,6 +21,7 @@ export default function Recipe() {
   const [isEditing, setIsEditing] = useState<boolean>(() => (recipeId === 'new'));
   const { t } = useTranslation("translation", { keyPrefix: "pages.recipe" });
   const navigate = useNavigate();
+  const cardColors = getRecipeCardColors(recipe.card_color);
 
   useEffect(() => {
     if (recipeId && recipeId !== "new") {
@@ -135,6 +137,24 @@ export default function Recipe() {
               isUploading={isUploading}
             />
             <Input name="title" label={t("title")} placeholder={t("title")} autoComplete="off" onChange={handleInput} value={recipe.title || ""} />
+            <label htmlFor="recipe-card-color" className="mt-4 block text-sm font-medium">
+              Recipe card color
+              <input
+                id="recipe-card-color"
+                type="color"
+                value={cardColors.backgroundColor}
+                onChange={event => setRecipe(prev => ({ ...prev, card_color: event.target.value }))}
+                className="mt-1 block h-10 w-16 cursor-pointer rounded border border-border bg-transparent p-1"
+              />
+            </label>
+            <div
+              className="mt-3 rounded-xl border border-border p-4"
+              style={{ backgroundColor: cardColors.backgroundColor, color: cardColors.color }}
+              aria-label="Recipe card color preview"
+            >
+              <p className="font-bold">{recipe.title || "Recipe title preview"}</p>
+              <p className="mt-1 text-sm">Text contrast adjusts automatically.</p>
+            </div>
             <TagInput label="Tags" placeholder="breakfast, batch-cooking..." tags={recipe.tags || []} suggestions={allTags} onChange={(newTags) => setRecipe(prev => ({ ...prev, tags: newTags }))} className="mb-2" />
 
             <div className="label mt-4">Ingredients</div>

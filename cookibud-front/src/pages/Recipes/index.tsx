@@ -6,6 +6,7 @@ import type { IRecipe } from "./types";
 import { useAuth } from "../../routing/useAuth";
 import PlanDraftTray from "../Meals/PlanDraftTray";
 import { isMealType, useMealPlanDrafts } from "../Meals/planning";
+import { getRecipeCardColors } from "../../utils/recipeCardColor";
 
 export default function Recipes() {
   const navigate = useNavigate();
@@ -16,10 +17,10 @@ export default function Recipes() {
   const [selectedMealType, setSelectedMealType] = useState(initialMealType);
   const [servings, setServings] = useState(1);
   const { drafts, addDraft, removeDraft } = useMealPlanDrafts(user?.id);
-  
+
   const [recipes, setRecipes] = useState<IRecipe[]>([]);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
-  
+
   const [query, setQuery] = useState<string>('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [page, setPage] = useState<number>(1);
@@ -28,11 +29,11 @@ export default function Recipes() {
   const [loading, setLoading] = useState(false);
 
   const sortOptions = [
-    { value: '', label: 'Default'},
-    { value: 'title:asc', label: 'Title (A → Z)'},
-    { value: 'title:desc', label: 'Title (Z → A)'},
-    { value: 'prep_time:asc', label: 'Prep time ↑'},
-    { value: 'prep_time:desc', label: 'Prep time ↓'},
+    { value: '', label: 'Default' },
+    { value: 'title:asc', label: 'Title (A → Z)' },
+    { value: 'title:desc', label: 'Title (Z → A)' },
+    { value: 'prep_time:asc', label: 'Prep time ↑' },
+    { value: 'prep_time:desc', label: 'Prep time ↓' },
   ];
   const [sortValue, setSortValue] = useState<Option>(sortOptions[0]);
   const validPlanDate = planDate && /^\d{4}-\d{2}-\d{2}$/.test(planDate) ? planDate : null;
@@ -84,7 +85,7 @@ export default function Recipes() {
       if (selectedTags.length) qs.push(`tags=${encodeURIComponent(selectedTags.join(','))}`);
       qs.push(`page=${page}`);
       qs.push(`page_size=${pageSize}`);
-      
+
       if (sortValue.value) {
         const [field, dir] = (sortValue.value as string).split(':');
         qs.push(`sort_by=${encodeURIComponent(field)}`);
@@ -93,9 +94,9 @@ export default function Recipes() {
 
       const qstr = qs.length ? `?${qs.join('&')}` : '';
       try {
-        const r = await callApi<{items: IRecipe[], total: number}>(`/recipes${qstr}`);
+        const r = await callApi<{ items: IRecipe[], total: number }>(`/recipes${qstr}`);
         const data = r.data;
-        
+
         // If page is 1, we replace (new search). If > 1, we append (infinite scroll).
         setRecipes(prev => page === 1 ? (data.items || []) : [...prev, ...(data.items || [])]);
         setTotal(data.total || 0);
@@ -144,7 +145,7 @@ export default function Recipes() {
                 <select
                   value={selectedMealType}
                   onChange={event => setSelectedMealType(event.target.value)}
-                  className="mt-1 block h-[42px] w-full rounded-xl border border-border bg-white px-3 text-sm dark:border-border-dark dark:bg-gray-900"
+                  className="mt-1 block h-10.5 w-full rounded-xl border border-border bg-white px-3 text-sm dark:border-border-dark dark:bg-gray-900"
                 >
                   <option value="">Choose a slot</option>
                   {['breakfast', 'lunch', 'dinner', 'snack'].map(type => (
@@ -175,20 +176,20 @@ export default function Recipes() {
         <div className="flex flex-col gap-4">
           <div className="flex flex-col md:flex-row gap-4 items-center">
             <div className="flex-1 w-full">
-              <Input 
-                placeholder="Search recipes..." 
-                value={query} 
-                onChange={(e) => { setQuery(e.target.value); handleFilterChange(); }} 
+              <Input
+                placeholder="Search recipes..."
+                value={query}
+                onChange={(e) => { setQuery(e.target.value); handleFilterChange(); }}
               />
             </div>
             <div className="w-full md:w-64">
-              <Select 
+              <Select
                 placeholder="Sort by"
-                value={sortValue.value} 
-                options={sortOptions} 
-                onChange={(v) => { 
-                  setSortValue(sortOptions.find(o => o.value === v) || sortOptions[0]); 
-                  handleFilterChange(); 
+                value={sortValue.value}
+                options={sortOptions}
+                onChange={(v) => {
+                  setSortValue(sortOptions.find(o => o.value === v) || sortOptions[0]);
+                  handleFilterChange();
                 }}
               />
             </div>
@@ -208,8 +209,8 @@ export default function Recipes() {
                   }}
                   className={`
                     px-4 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap border
-                    ${isActive 
-                      ? 'bg-primary border-primary text-text-on-primary' 
+                    ${isActive
+                      ? 'bg-primary border-primary text-text-on-primary'
                       : 'bg-surface-panel dark:bg-surface-panel-dark border-border text-text-secondary hover:border-primary/50'}
                   `}
                 >
@@ -223,37 +224,40 @@ export default function Recipes() {
 
       {/* RESULTS LIST */}
       <div className="mt-8">
-        <StackedList 
-          onEmptyClick={() => navigate("/recipes/new")} 
+        <StackedList
+          onEmptyClick={() => navigate("/recipes/new")}
           emptyMessage={loading ? "Searching..." : "No recipes found matching your criteria."}
         >
-            {recipes.map((recipe, index) => (
-              <Card 
+          {recipes.map((recipe, index) => {
+            const cardColors = getRecipeCardColors(recipe.card_color);
+            return (
+              <Card
                 key={`${recipe.id}-${index}`} // Using index for safety during rapid scrolls
-                className="group cursor-pointer overflow-hidden flex flex-col h-full hover:shadow-xl transition-all border-border/50" 
+                className="group cursor-pointer overflow-hidden flex flex-col h-full hover:shadow-xl transition-all border-border/50"
+                style={cardColors}
                 onClick={() => navigate(`/recipes/${recipe.id}${recipePlanningContext.size ? `?${recipePlanningContext.toString()}` : ''}`)}
               >
                 <div className="aspect-video overflow-hidden bg-surface-base">
-                  <img 
-                    src={recipe.image_url ? getApiUrl(recipe.image_url) : "/assets/placeholder_recipe.png"} 
-                    alt={recipe.title} 
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" 
+                  <img
+                    src={recipe.image_url ? getApiUrl(recipe.image_url) : "/assets/placeholder_recipe.png"}
+                    alt={recipe.title}
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                     loading="lazy"
                   />
                 </div>
                 <Card.Body className="flex-1">
-                  <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">
+                  <h3 className="font-bold text-lg mb-1 transition-colors">
                     {recipe.title}
                   </h3>
                 </Card.Body>
                 {recipe.tags && (
-                   <div className="px-4 pb-4 flex flex-wrap gap-1">
-                      {recipe.tags.slice(0, 3).map(tag => (
-                        <span key={tag} className="text-[10px] px-2 py-0.5 rounded bg-surface-base dark:bg-surface-base-dark text-text-secondary">
-                          #{tag}
-                        </span>
-                      ))}
-                   </div>
+                  <div className="px-4 pb-4 flex flex-wrap gap-1">
+                    {recipe.tags.slice(0, 3).map(tag => (
+                      <span key={tag} className="text-[10px] px-2 py-0.5 rounded bg-black/10 dark:bg-white/10">
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
                 )}
                 <div className="px-4 pb-4">
                   <Button
@@ -274,7 +278,8 @@ export default function Recipes() {
                   </Button>
                 </div>
               </Card>
-            ))}
+            );
+          })}
         </StackedList>
       </div>
 

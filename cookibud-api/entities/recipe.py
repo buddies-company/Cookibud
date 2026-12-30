@@ -26,6 +26,7 @@ class Recipe(BaseModel):
     children: list["Recipe"] = []
     tags: list[str] = []
     image_url: str | None = None  # URL to an image of the recipe
+    card_color: str | None = None
     # Reviews provided by users (rating 1-5 and optional comment)
     reviews: list["Review"] = []
 

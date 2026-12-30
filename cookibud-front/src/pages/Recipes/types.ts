@@ -9,6 +9,7 @@ export interface IRecipe {
   description?: string;
   ingredients?: IIngredient[];
   image_url?: string;
+  card_color?: string;
   author_id?: string;
   tags?: string[];
   reviews?: IReview[];
